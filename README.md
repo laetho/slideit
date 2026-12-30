@@ -61,7 +61,8 @@ There are currently no command-line flags.
 
 ## Supported images
 
-Slideit scans the selected folder itself; subdirectories are not scanned.
+Slideit recursively scans the selected folder and its normal subdirectories.
+Directory symbolic links inside the selected folder are not traversed.
 Recognized extensions are:
 
 ```text

@@ -28,27 +28,54 @@ func Scan(folder string) ([]Image, error) {
 	if folder == "" {
 		return nil, nil
 	}
-	entries, err := os.ReadDir(folder)
+	if err := ValidateFolder(folder); err != nil {
+		return nil, err
+	}
+	walkRoot := folder
+	rootInfo, err := os.Lstat(folder)
 	if err != nil {
 		return nil, err
 	}
-	images := make([]Image, 0, len(entries))
-	for _, entry := range entries {
+	if rootInfo.Mode()&os.ModeSymlink != 0 {
+		walkRoot, err = filepath.EvalSymlinks(folder)
+		if err != nil {
+			return nil, err
+		}
+	}
+	images := make([]Image, 0)
+	err = filepath.WalkDir(walkRoot, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if path == walkRoot {
+				return walkErr
+			}
+			if entry != nil && entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if entry.IsDir() || !imageExtensions[strings.ToLower(filepath.Ext(entry.Name()))] {
-			continue
+			return nil
 		}
 		info, err := entry.Info()
 		if err != nil {
-			continue
+			return nil
 		}
-		path := filepath.Join(folder, entry.Name())
-		created, hasCreated := birthTime(path)
+		imagePath := path
+		if walkRoot != folder {
+			relativePath, err := filepath.Rel(walkRoot, path)
+			if err != nil {
+				return nil
+			}
+			imagePath = filepath.Join(folder, relativePath)
+		}
+		created, hasCreated := birthTime(imagePath)
 		images = append(images, Image{
-			Path: path, Name: entry.Name(), NameKey: strings.ToLower(entry.Name()), Modified: info.ModTime(),
+			Path: imagePath, Name: entry.Name(), NameKey: strings.ToLower(entry.Name()), Modified: info.ModTime(),
 			Created: created, HasCreatedAt: hasCreated,
 		})
-	}
-	return images, nil
+		return nil
+	})
+	return images, err
 }
 
 func Order(images []Image, mode string, descending bool, seed uint64) []Image {
